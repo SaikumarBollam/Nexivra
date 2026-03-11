@@ -1,17 +1,30 @@
-import connectDB from "@/lib/db";
-import { Post } from "@/models/post.model";
 import { NextRequest, NextResponse } from "next/server";
+import { requireAuth } from "@/lib/auth/session";
+import { removeLike } from "@/lib/db/repositories/posts.repository";
+import { getRequestId, handleApiError } from "@/lib/http/errors";
+import { enforceRateLimit, RATE_LIMIT_PRESETS } from "@/lib/security/rate-limit";
+import { idParamSchema, parseOrThrow } from "@/lib/validation/schemas";
 
-// post likes
-export const POST = async (req:NextRequest, {params}:{params:{postId:string}}) => {
-    try {
-        await connectDB();
-        const userId = await req.json();
-        const post = await Post.findById({_id:params.postId});
-        if(!post) return NextResponse.json({error:'Post not found.'});
-        await post.updateOne({$pull:{likes:userId}});
-        return NextResponse.json({message:"Post disliked successfully."});
-    } catch (error:any) {
-        return NextResponse.json({error:'An error occurred.'});
-    }
+export const dynamic = "force-dynamic";
+
+export async function POST(
+  req: NextRequest,
+  { params }: { params: { postId: string } }
+) {
+  const requestId = getRequestId(req);
+  try {
+    // Always derive actor identity from verified server session (prevents IDOR)
+    const actor = await requireAuth();
+    enforceRateLimit(`likes:write:${actor.userId}`, RATE_LIMIT_PRESETS.writePerUser);
+
+    const postId = parseOrThrow(idParamSchema, params.postId);
+    const likes = await removeLike(postId, actor.userId);
+
+    return NextResponse.json(
+      { message: "Post unliked successfully.", likes, count: likes.length },
+      { status: 200, headers: { "x-request-id": requestId } }
+    );
+  } catch (error) {
+    return handleApiError(error, requestId);
+  }
 }

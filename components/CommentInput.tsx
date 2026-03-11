@@ -1,38 +1,72 @@
 "use client";
-import React from "react";
+
+import React, { useState } from "react";
+import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import ProfilePhoto from "./shared/ProfilePhoto";
-import { useUser } from "@/lib/mock-clerk-client";
+import { useCurrentSession } from "@/components/auth/AuthProvider";
 import { Input } from "./ui/input";
 import { Button } from "./ui/button";
 import { createCommentAction } from "@/lib/serveractions";
-import { toast } from "react-toastify";
 
 const CommentInput = ({ postId }: { postId: string }) => {
-  const { user } = useUser();
-  const commentActionHandler = async (formData: FormData) => {
+  const { user, isSignedIn } = useCurrentSession();
+  const [text, setText] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isSignedIn || !user) {
+      toast.error("Please sign in to comment.");
+      return;
+    }
+
+    const trimmed = text.trim();
+    if (!trimmed) {
+      toast.error("Comment cannot be empty.");
+      return;
+    }
+
+    setIsSubmitting(true);
     try {
-      if (!user) {
-        toast.error("Please Login First");
+      const formData = new FormData();
+      formData.set("inputText", trimmed);
+      const result = await createCommentAction(postId, formData);
+      if (!result.success) {
+        toast.error(result.error || "Could not post comment.");
         return;
       }
-      await createCommentAction(postId, formData);
-    } catch (error) {
-      console.error(error);
-      toast.error("Something went wrong");
+      setText("");
+      toast.success("Comment added.");
+    } catch {
+      toast.error("Something went wrong while posting your comment.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
+
   return (
-    <form action={(formData) => commentActionHandler(formData)}>
+    <form onSubmit={handleSubmit}>
       <div className="flex items-center gap-2">
-        <ProfilePhoto src={user?.imageUrl!} />
+        <ProfilePhoto src={user?.profilePhoto || "/default-avator.png"} className="h-8 w-8" />
         <Input
           type="text"
           name="inputText"
-          placeholder="Add a comment"
-          className="rounded-full"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          maxLength={1000}
+          placeholder={isSignedIn ? "Add a comment..." : "Sign in to comment"}
+          className="rounded-full bg-white text-xs h-9"
+          disabled={isSubmitting || !isSignedIn}
         />
-        <Button type="submit" variant={"outline"} className="rounded-full">
-          Send
+        <Button
+          type="submit"
+          variant="outline"
+          size="sm"
+          className="rounded-full h-9 text-xs"
+          disabled={isSubmitting || !isSignedIn || !text.trim()}
+        >
+          {isSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Send"}
         </Button>
       </div>
     </form>

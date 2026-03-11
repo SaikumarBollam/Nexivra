@@ -1,35 +1,45 @@
 "use client";
+
 import React, { useState } from "react";
+import { toast } from "sonner";
 import ProfilePhoto from "./shared/ProfilePhoto";
 import { Input } from "./ui/input";
 import { PostDialog } from "./PostDialog";
-import { toast } from "react-toastify";
+import type { AuthenticatedUser } from "@/types/domain";
 
-const PostInput = ({ user }: { user: any }) => {
-  const [open, setOpen] = useState<boolean>(false);
+const PostInput = ({ user }: { user: AuthenticatedUser | null }) => {
+  const [open, setOpen] = useState(false);
+
   const inputHandler = () => {
     if (!user) {
-      toast.error("Please Login first")
-      return
+      toast.error("Please sign in to create a post.");
+      return;
     }
     setOpen(true);
   };
+
   return (
-    <div className="bg-white p-4 m-2 md:m-0 border border-gray-300 rounded-lg">
+    <div className="bg-white p-4 border border-gray-200 rounded-xl shadow-sm">
       <div className="flex items-center gap-3">
-        <ProfilePhoto src={user?.imageUrl || "./default-avator.png"} />
+        <ProfilePhoto src={user?.profilePhoto || "/default-avator.png"} />
         <Input
           type="text"
-          placeholder="Start a post"
-          className="rounded-full hover:bg-gray-100 h-12 cursor-pointer"
+          readOnly
+          placeholder={
+            user ? "Share an update, opportunity, or insight..." : "Sign in to start a post"
+          }
+          aria-label="Start a post"
+          className="rounded-full hover:bg-gray-100 h-11 cursor-pointer bg-gray-50 border-gray-200"
           onClick={inputHandler}
         />
-        <PostDialog
-          setOpen={setOpen}
-          open={open}
-          src={user?.imageUrl}
-          fullName={user ? `${user?.firstName} ${user?.lastName}` : "Full name"}
-        />
+        {user && (
+          <PostDialog
+            setOpen={setOpen}
+            open={open}
+            src={user.profilePhoto}
+            fullName={`${user.firstName} ${user.lastName}`}
+          />
+        )}
       </div>
     </div>
   );

@@ -1,28 +1,62 @@
-import connectDB from "@/lib/db";
-import { Post } from "@/models/post.model";
 import { NextRequest, NextResponse } from "next/server";
+import { requireAuth } from "@/lib/auth/session";
+import {
+  addLike,
+  getPostLikes,
+  postExists,
+} from "@/lib/db/repositories/posts.repository";
+import { getRequestId, handleApiError, NotFoundError } from "@/lib/http/errors";
+import {
+  enforceRateLimit,
+  getClientIp,
+  RATE_LIMIT_PRESETS,
+} from "@/lib/security/rate-limit";
+import { idParamSchema, parseOrThrow } from "@/lib/validation/schemas";
 
-// get likes
-export const GET = async (req:NextRequest, {params}:{params:{postId:string}}) => {
-    try {
-        await connectDB();
-        const post = await Post.findById({_id:params.postId});
-        if(!post) return NextResponse.json({error:'Post not found.'});
-        return NextResponse.json(post.likes);
-    } catch (error:any) {
-        return NextResponse.json({error:'An error occurred.'});
+export const dynamic = "force-dynamic";
+
+export async function GET(
+  req: NextRequest,
+  { params }: { params: { postId: string } }
+) {
+  const requestId = getRequestId(req);
+  try {
+    enforceRateLimit(`likes:read:${getClientIp(req)}`, RATE_LIMIT_PRESETS.readPerIp);
+    const postId = parseOrThrow(idParamSchema, params.postId);
+
+    const exists = await postExists(postId);
+    if (!exists) {
+      throw new NotFoundError("Post not found.");
     }
+
+    const likes = await getPostLikes(postId);
+    return NextResponse.json(
+      { likes, count: likes.length },
+      { status: 200, headers: { "x-request-id": requestId } }
+    );
+  } catch (error) {
+    return handleApiError(error, requestId);
+  }
 }
-// post likes
-export const POST = async (req:NextRequest, {params}:{params:{postId:string}}) => {
-    try {
-        await connectDB();
-        const userId = await req.json();
-        const post = await Post.findById({_id:params.postId});
-        if(!post) return NextResponse.json({error:'Post not found.'});
-        await post.updateOne({$addToSet:{likes:userId}});
-        return NextResponse.json({message:"Post liked successfully."});
-    } catch (error:any) {
-        return NextResponse.json({error:'An error occurred.'});
-    }
+
+export async function POST(
+  req: NextRequest,
+  { params }: { params: { postId: string } }
+) {
+  const requestId = getRequestId(req);
+  try {
+    // Always derive actor identity from verified server session (prevents IDOR)
+    const actor = await requireAuth();
+    enforceRateLimit(`likes:write:${actor.userId}`, RATE_LIMIT_PRESETS.writePerUser);
+
+    const postId = parseOrThrow(idParamSchema, params.postId);
+    const likes = await addLike(postId, actor);
+
+    return NextResponse.json(
+      { message: "Post liked successfully.", likes, count: likes.length },
+      { status: 200, headers: { "x-request-id": requestId } }
+    );
+  } catch (error) {
+    return handleApiError(error, requestId);
+  }
 }

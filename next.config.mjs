@@ -1,34 +1,48 @@
-import path from "path";
-
 /** @type {import('next').NextConfig} */
+const securityHeaders = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  {
+    key: "Strict-Transport-Security",
+    value: "max-age=31536000; includeSubDomains",
+  },
+  { key: "X-DNS-Prefetch-Control", value: "on" },
+];
+
 const nextConfig = {
-    output: 'standalone',
-    images:{
-        remotePatterns:[
-            {
-                protocol:'https',
-                hostname:'res.cloudinary.com'
-            },
-            {
-                protocol:'https',
-                hostname:'images.unsplash.com'
-            }
-        ]
+  output: "standalone",
+  poweredByHeader: false,
+  images: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "res.cloudinary.com",
+      },
+      {
+        protocol: "https",
+        hostname: "images.unsplash.com",
+      },
+      {
+        protocol: "https",
+        hostname: "img.clerk.com",
+      },
+    ],
+  },
+  experimental: {
+    serverActions: {
+      bodySizeLimit: "10mb",
     },
-    experimental:{
-        serverActions: {
-            bodySizeLimit: '20mb' // Set desired value here
-        }
-    },
-    webpack: (config) => {
-        config.resolve.alias = {
-            ...config.resolve.alias,
-            'mongoose': path.resolve(process.cwd(), './lib/mock-mongoose.ts'),
-            '@clerk/nextjs/server': path.resolve(process.cwd(), './lib/mock-clerk-server.ts'),
-            '@clerk/nextjs': path.resolve(process.cwd(), './lib/mock-clerk-client.tsx'),
-        };
-        return config;
-    }
+  },
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: securityHeaders,
+      },
+    ];
+  },
 };
 
 export default nextConfig;
