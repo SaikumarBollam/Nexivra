@@ -18,7 +18,7 @@
 3. **Apply Migration to Production Neon Branch:**
    Take a Neon snapshot/branch point note (Instant Restore), then run `DATABASE_URL="$PROD_DATABASE_URL" npm run db:migrate`.
 4. **Configure Clerk Allowed Origins:**
-   Add `https://nexivra-one.vercel.app` (and your custom domain) to Clerk dashboard domains.
+   Add `https://nexivra-social.vercel.app` (and your custom domain) to Clerk dashboard domains.
 5. **Deploy via Vercel:**
    Merge to `main` after GitHub Actions CI (`typecheck`, `lint`, `test`, `build`) passes.
 

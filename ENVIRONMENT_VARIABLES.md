@@ -4,7 +4,7 @@ Copy `.env.example` to `.env.local` for local development. Configure the same va
 
 | Variable | Required | Scope | Description |
 |---|---|---|---|
-| `NEXT_PUBLIC_APP_URL` | Recommended | Client/Server | Canonical app origin (e.g., `https://nexivra-one.vercel.app`) |
+| `NEXT_PUBLIC_APP_URL` | Recommended | Client/Server | Canonical app origin (e.g., `https://nexivra-social.vercel.app`) |
 | `DATABASE_URL` | **Yes** | Server | Neon Serverless Postgres connection string (use `-pooler` endpoint with `sslmode=require`) |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | **Yes** | Client/Server | Clerk publishable key (`pk_test_...` / `pk_live_...`) |
 | `CLERK_SECRET_KEY` | **Yes** | Server | Clerk secret key (`sk_test_...` / `sk_live_...`) |
