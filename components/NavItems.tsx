@@ -1,17 +1,8 @@
 "use client";
 
 import {
-  Activity,
-  BriefcaseBusiness,
-  Building2,
-  Calendar,
-  GraduationCap,
-  Home,
-  MessageSquare,
-  Rocket,
-  Sparkles,
-  UserCircle,
-  Users,
+  Activity, BriefcaseBusiness, Building2, Calendar, GraduationCap,
+  Home, MessageSquare, Rocket, Sparkles, UserCircle, Users,
 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -33,24 +24,9 @@ const navItemsList: NavItem[] = [
   { src: "/?tab=business", icon: <Building2 size={18} />, text: "Business", tab: "business" },
   { src: "/?tab=messages", icon: <MessageSquare size={18} />, text: "Messages", tab: "messages" },
   { src: "/?tab=startup", icon: <Rocket size={18} />, text: "Startups", tab: "startup" },
-  {
-    src: "/?tab=ai-coach",
-    icon: <Sparkles size={18} className="text-indigo-500" />,
-    text: "AI Coach",
-    tab: "ai-coach",
-  },
-  {
-    src: "/?tab=profile",
-    icon: <UserCircle size={18} />,
-    text: "Profile",
-    tab: "profile",
-  },
-  {
-    src: "/?tab=performance",
-    icon: <Activity size={18} className="text-emerald-500" />,
-    text: "Metrics",
-    tab: "performance",
-  },
+  { src: "/?tab=ai-coach", icon: <Sparkles size={18} className="text-indigo-500" />, text: "AI Coach", tab: "ai-coach" },
+  { src: "/?tab=profile", icon: <UserCircle size={18} />, text: "Profile", tab: "profile" },
+  { src: "/?tab=performance", icon: <Activity size={18} className="text-emerald-500" />, text: "Metrics", tab: "performance" },
 ];
 
 const NavItemsContent = ({ mobile = false }: { mobile?: boolean }) => {
@@ -60,11 +36,9 @@ const NavItemsContent = ({ mobile = false }: { mobile?: boolean }) => {
   return (
     <nav
       aria-label={mobile ? "Mobile navigation" : "Primary navigation"}
-      className={
-        mobile
-          ? "flex items-center gap-4 overflow-x-auto px-3 py-1.5 border-t border-gray-100 bg-white no-scrollbar"
-          : "flex gap-4 lg:gap-5 items-center"
-      }
+      className={mobile
+        ? "no-scrollbar flex items-center gap-1 overflow-x-auto overscroll-x-contain px-2 py-1.5"
+        : "flex items-center gap-1"}
     >
       {navItemsList.map((navItem) => {
         const isActive = activeTab === navItem.tab;
@@ -72,18 +46,14 @@ const NavItemsContent = ({ mobile = false }: { mobile?: boolean }) => {
           <Link
             key={navItem.tab}
             href={navItem.src}
-            className={`flex flex-col items-center cursor-pointer transition-colors flex-shrink-0 ${
-              isActive
-                ? "text-indigo-600 font-semibold border-b-2 border-indigo-600 pb-0.5"
-                : "text-gray-500 hover:text-gray-900 pb-0.5"
-            }`}
+            aria-current={isActive ? "page" : undefined}
+            title={navItem.text}
+            className={mobile
+              ? `flex min-w-[62px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1.5 text-[10px] transition-colors ${isActive ? "bg-indigo-50 font-semibold text-indigo-700" : "text-slate-500 hover:bg-slate-50 hover:text-slate-900"}`
+              : `flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs transition-colors ${isActive ? "bg-indigo-50 font-semibold text-indigo-700" : "text-slate-500 hover:bg-slate-50 hover:text-slate-900"}`}
           >
-            <span className={isActive ? "text-indigo-600" : "text-gray-500"}>
-              {navItem.icon}
-            </span>
-            <span className={mobile ? "text-[10px] mt-0.5" : "text-[10px] mt-0.5 hidden lg:block"}>
-              {navItem.text}
-            </span>
+            <span className={isActive ? "text-indigo-600" : "text-current"}>{navItem.icon}</span>
+            <span className={mobile ? "whitespace-nowrap" : "hidden xl:inline"}>{navItem.text}</span>
           </Link>
         );
       })}
@@ -91,12 +61,10 @@ const NavItemsContent = ({ mobile = false }: { mobile?: boolean }) => {
   );
 };
 
-const NavItems = ({ mobile = false }: { mobile?: boolean }) => {
-  return (
-    <Suspense fallback={<div className="text-xs text-gray-400">Loading...</div>}>
-      <NavItemsContent mobile={mobile} />
-    </Suspense>
-  );
-};
+const NavItems = ({ mobile = false }: { mobile?: boolean }) => (
+  <Suspense fallback={<div className="px-3 py-2 text-xs text-slate-400">Loading navigation…</div>}>
+    <NavItemsContent mobile={mobile} />
+  </Suspense>
+);
 
 export default NavItems;
