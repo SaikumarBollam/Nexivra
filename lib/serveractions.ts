@@ -9,8 +9,10 @@ import {
   createPost,
   deletePost,
   fetchDatabaseMetrics,
+  fetchSidebarStats,
   getPostById,
   listPosts,
+  type SidebarStatsDTO,
 } from "@/lib/db/repositories/posts.repository";
 import { AppError } from "@/lib/http/errors";
 import { logger } from "@/lib/observability/logger";
@@ -104,6 +106,28 @@ export async function getFeedPage(
 export async function getAllPosts(searchQuery?: string): Promise<PostDTO[]> {
   const page = await getFeedPage(searchQuery, 30);
   return page.items;
+}
+
+const EMPTY_SIDEBAR_STATS: SidebarStatsDTO = {
+  userCount: 0,
+  postCount: 0,
+  commentCount: 0,
+  likeCount: 0,
+  userPostsCount: 0,
+  totalLikesReceived: 0,
+};
+
+export async function getSidebarStats(userId?: string): Promise<SidebarStatsDTO> {
+  if (!isDatabaseConfigured()) {
+    return EMPTY_SIDEBAR_STATS;
+  }
+
+  try {
+    return await fetchSidebarStats(userId);
+  } catch (error) {
+    logger.error("Failed to fetch sidebar stats", { error });
+    return EMPTY_SIDEBAR_STATS;
+  }
 }
 
 export async function deletePostAction(postId: string): Promise<ActionResult> {

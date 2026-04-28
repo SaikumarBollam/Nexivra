@@ -1,58 +1,134 @@
-import { Info } from 'lucide-react'
-import React from 'react'
+import Link from "next/link";
+import {
+  Activity,
+  BriefcaseBusiness,
+  Building2,
+  Database,
+  MessageSquare,
+  Rocket,
+  Sparkles,
+  ThumbsUp,
+  Users,
+} from "lucide-react";
+import type { SidebarStatsDTO } from "@/lib/db/repositories/posts.repository";
 
-interface NAVITEMS {
-  heading: string,
-  subHeading: string
+interface NewsProps {
+  stats: SidebarStatsDTO;
+  databaseConfigured: boolean;
 }
-const newsItems: NAVITEMS[] = [
-  {
-    heading: "E-retailer retag health drinks",
-    subHeading: "4h ago · 345 readers"
-  },
-  {
-    heading: "Lets transport raises $22 million",
-    subHeading: "4h ago · 323 readers"
-  },
-  {
-    heading: "Casual wear is in at India Inc",
-    subHeading: "4h ago · 234 readers"
-  },
-  {
-    heading: "Smaller cities go on loans",
-    subHeading: "4h ago · 112 readers"
-  },
-]
 
-const News = () => {
+const quickExploreLinks = [
+  {
+    href: "/?tab=jobs",
+    label: "Jobs & ATS",
+    description: "Browse open roles and track applications",
+    icon: BriefcaseBusiness,
+  },
+  {
+    href: "/?tab=business",
+    label: "Organizations & B2B",
+    description: "Company pages, teams, and partnerships",
+    icon: Building2,
+  },
+  {
+    href: "/?tab=startup",
+    label: "StartupVarsity",
+    description: "Explore startups and pitch audits",
+    icon: Rocket,
+  },
+  {
+    href: "/?tab=ai-coach",
+    label: "Nexivra AI Coach",
+    description: "Resume analysis and career guidance",
+    icon: Sparkles,
+  },
+  {
+    href: "/?tab=performance",
+    label: "Live System Telemetry",
+    description: "Health status and database latency",
+    icon: Activity,
+  },
+];
+
+const News = ({ stats, databaseConfigured }: NewsProps) => {
+  const pulseItems = [
+    { label: "Members", value: stats.userCount, icon: Users },
+    { label: "Posts", value: stats.postCount, icon: MessageSquare },
+    { label: "Comments", value: stats.commentCount, icon: MessageSquare },
+    { label: "Reactions", value: stats.likeCount, icon: ThumbsUp },
+  ];
+
   return (
-    <div className='hidden lg:block w-full bg-white h-fit rounded-xl border border-gray-200 shadow-sm p-4 space-y-3.5'>
-      <div className='flex items-center justify-between border-b border-gray-50 pb-2.5'>
-        <h2 className='font-bold text-gray-900 text-sm tracking-tight'>Nexivra News</h2>
-        <Info size={15} className="text-gray-400 hover:text-gray-600 cursor-pointer transition-colors" />
-      </div>
-      
-      <div className='space-y-3'>
-        {newsItems.map((item, index) => (
-          <div 
-            key={index} 
-            className='group flex gap-2.5 cursor-pointer rounded-lg p-1.5 -mx-1.5 hover:bg-gray-50 transition-all'
-          >
-            {/* Dynamic visual indicator dot */}
-            <div className='w-1.5 h-1.5 rounded-full bg-indigo-500 mt-1.5 flex-shrink-0 group-hover:scale-125 group-hover:bg-indigo-600 transition-all' />
-            <div className='min-w-0 flex-1'>
-              <h3 className='text-xs font-semibold text-gray-800 leading-snug group-hover:text-indigo-600 transition-colors line-clamp-2'>
-                {item.heading}
-              </h3>
-              <p className='text-[10px] text-gray-400 mt-0.5 font-medium'>
-                {item.subHeading}
-              </p>
-            </div>
+    <div className="hidden lg:block w-full space-y-4">
+      <div className="w-full bg-white h-fit rounded-xl border border-gray-200 shadow-sm p-4 space-y-3">
+        <div className="flex items-center justify-between border-b border-gray-100 pb-2.5">
+          <h2 className="font-bold text-gray-900 text-sm tracking-tight">
+            Ecosystem Pulse
+          </h2>
+          <Database size={14} className="text-indigo-500" aria-hidden="true" />
+        </div>
+
+        {databaseConfigured ? (
+          <div className="grid grid-cols-2 gap-2.5">
+            {pulseItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={item.label}
+                  className="rounded-lg bg-slate-50 border border-slate-100 px-3 py-2"
+                >
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                    <Icon size={12} className="text-indigo-500" aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </div>
+                  <p className="mt-1 text-base font-bold text-slate-900 tabular-nums">
+                    {item.value.toLocaleString()}
+                  </p>
+                </div>
+              );
+            })}
           </div>
-        ))}
+        ) : (
+          <p className="text-xs text-slate-500 leading-relaxed">
+            Database not configured. Connect Neon Postgres to display live ecosystem counts.
+          </p>
+        )}
+      </div>
+
+      <div className="w-full bg-white h-fit rounded-xl border border-gray-200 shadow-sm p-4 space-y-2.5">
+        <div className="flex items-center justify-between border-b border-gray-100 pb-2">
+          <h2 className="font-bold text-gray-900 text-sm tracking-tight">
+            Quick Explore
+          </h2>
+        </div>
+
+        <nav aria-label="Quick explore" className="space-y-1">
+          {quickExploreLinks.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="group flex items-start gap-2.5 rounded-lg p-2 -mx-2 hover:bg-slate-50 transition-colors"
+              >
+                <span className="mt-0.5 rounded-md bg-indigo-50 p-1.5 text-indigo-600 group-hover:bg-indigo-100 transition-colors">
+                  <Icon size={13} aria-hidden="true" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-slate-800 group-hover:text-indigo-600 transition-colors">
+                    {item.label}
+                  </p>
+                  <p className="text-[11px] text-slate-500 leading-snug">
+                    {item.description}
+                  </p>
+                </div>
+              </Link>
+            );
+          })}
+        </nav>
       </div>
     </div>
-  )
-}
+  );
+};
 
-export default News
+export default News;

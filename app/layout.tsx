@@ -21,10 +21,10 @@ export default function RootLayout({
   return (
     <AuthProvider>
       <html lang="en">
-        <body className={`${inter.className} min-h-screen flex flex-col bg-[#F4F2EE]`}>
+        <body className={`${inter.className} min-h-screen flex flex-col bg-slate-50/80`}>
           <Navbar />
           <div className="flex-1 w-full">
-            <main className="max-w-6xl mx-auto">
+            <main className="w-full">
               {children}
               <Toaster position="top-right" richColors closeButton />
             </main>

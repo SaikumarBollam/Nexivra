@@ -13,9 +13,23 @@ import MessagesTab from "@/components/MessagesTab";
 import BusinessTab from "@/components/BusinessTab";
 import { getAuthenticatedUser } from "@/lib/auth/session";
 import { isDatabaseConfigured } from "@/lib/config/env";
-import { getFeedPage } from "@/lib/serveractions";
+import { getFeedPage, getSidebarStats } from "@/lib/serveractions";
 
 export const dynamic = "force-dynamic";
+
+const VALID_TABS = new Set([
+  "home",
+  "directory",
+  "jobs",
+  "mentorship",
+  "events",
+  "business",
+  "messages",
+  "profile",
+  "startup",
+  "ai-coach",
+  "performance",
+]);
 
 interface PageProps {
   searchParams: { [key: string]: string | string[] | undefined };
@@ -23,25 +37,20 @@ interface PageProps {
 
 export default async function Home({ searchParams }: PageProps) {
   const user = await getAuthenticatedUser();
-  const activeTab =
-    typeof searchParams?.tab === "string" ? searchParams.tab : "home";
+  const rawTab = typeof searchParams?.tab === "string" ? searchParams.tab : "home";
+  const activeTab = VALID_TABS.has(rawTab) ? rawTab : "home";
   const searchQuery =
     typeof searchParams?.q === "string" ? searchParams.q.trim() : "";
 
   const databaseConfigured = isDatabaseConfigured();
-  const feedPage =
-    activeTab === "home" || user
-      ? await getFeedPage(searchQuery || undefined, 15)
-      : { items: [], nextCursor: null, hasMore: false };
+  const [feedPage, stats] = await Promise.all([
+    activeTab === "home"
+      ? getFeedPage(searchQuery || undefined, 15)
+      : Promise.resolve({ items: [], nextCursor: null, hasMore: false }),
+    getSidebarStats(user?.userId),
+  ]);
 
   const posts = feedPage.items;
-  const userPosts = user
-    ? posts.filter((post) => post.user.userId === user.userId)
-    : [];
-  const totalLikesReceived = userPosts.reduce(
-    (sum, post) => sum + (post.likes?.length ?? 0),
-    0
-  );
 
   return (
     <div className="min-h-screen bg-slate-50/80 pb-12 pt-28 sm:pt-28 md:pt-20">
@@ -50,9 +59,9 @@ export default async function Home({ searchParams }: PageProps) {
           <div className="sticky top-20">
             <Sidebar
               user={user}
-              userPostsCount={userPosts.length}
-              totalLikesReceived={totalLikesReceived}
-              totalFeedPosts={posts.length}
+              userPostsCount={stats.userPostsCount}
+              totalLikesReceived={stats.totalLikesReceived}
+              totalFeedPosts={stats.postCount}
             />
           </div>
         </aside>
@@ -71,7 +80,7 @@ export default async function Home({ searchParams }: PageProps) {
                 />
               </div>
               <aside className="w-full shrink-0 xl:w-[280px] 2xl:w-[320px]">
-                <News />
+                <News stats={stats} databaseConfigured={databaseConfigured} />
               </aside>
             </div>
           )}

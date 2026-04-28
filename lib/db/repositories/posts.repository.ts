@@ -439,3 +439,53 @@ export async function fetchDatabaseMetrics(): Promise<DatabaseMetricsDTO> {
     timestamp: new Date().toISOString(),
   };
 }
+
+export interface SidebarStatsDTO {
+  userCount: number;
+  postCount: number;
+  commentCount: number;
+  likeCount: number;
+  userPostsCount: number;
+  totalLikesReceived: number;
+}
+
+export async function fetchSidebarStats(
+  userId?: string
+): Promise<SidebarStatsDTO> {
+  const sql = getSql();
+
+  const [usersRaw, postsRaw, commentsRaw, likesRaw, userPostsRaw, userLikesRaw] =
+    await Promise.all([
+      sql`SELECT COUNT(*)::int AS count FROM users`,
+      sql`SELECT COUNT(*)::int AS count FROM posts`,
+      sql`SELECT COUNT(*)::int AS count FROM comments`,
+      sql`SELECT COUNT(*)::int AS count FROM likes`,
+      userId
+        ? sql`SELECT COUNT(*)::int AS count FROM posts WHERE user_id = ${userId}`
+        : Promise.resolve([]),
+      userId
+        ? sql`
+            SELECT COUNT(*)::int AS count
+            FROM likes l
+            JOIN posts p ON l.post_id = p.id
+            WHERE p.user_id = ${userId}
+          `
+        : Promise.resolve([]),
+    ]);
+
+  const usersRes = usersRaw as CountRow[];
+  const postsRes = postsRaw as CountRow[];
+  const commentsRes = commentsRaw as CountRow[];
+  const likesRes = likesRaw as CountRow[];
+  const userPostsRes = userPostsRaw as CountRow[];
+  const userLikesRes = userLikesRaw as CountRow[];
+
+  return {
+    userCount: Number(usersRes[0]?.count ?? 0),
+    postCount: Number(postsRes[0]?.count ?? 0),
+    commentCount: Number(commentsRes[0]?.count ?? 0),
+    likeCount: Number(likesRes[0]?.count ?? 0),
+    userPostsCount: Number(userPostsRes[0]?.count ?? 0),
+    totalLikesReceived: Number(userLikesRes[0]?.count ?? 0),
+  };
+}

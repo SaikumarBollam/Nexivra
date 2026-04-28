@@ -53,7 +53,7 @@ const NavItemsContent = ({ mobile = false }: { mobile?: boolean }) => {
               : `flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs transition-colors ${isActive ? "bg-indigo-50 font-semibold text-indigo-700" : "text-slate-500 hover:bg-slate-50 hover:text-slate-900"}`}
           >
             <span className={isActive ? "text-indigo-600" : "text-current"}>{navItem.icon}</span>
-            <span className={mobile ? "whitespace-nowrap" : "hidden xl:inline"}>{navItem.text}</span>
+            <span className={mobile ? "whitespace-nowrap" : "hidden 2xl:inline"}>{navItem.text}</span>
           </Link>
         );
       })}

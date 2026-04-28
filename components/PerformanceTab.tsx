@@ -143,7 +143,7 @@ export default function PerformanceTab() {
           <Database size={16} className="text-indigo-600" />
           Service Readiness
         </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
           <ServiceBadge label="Database (Neon)" ready={Boolean(health?.services.database)} />
           <ServiceBadge label="Auth (Clerk)" ready={Boolean(health?.services.auth)} />
           <ServiceBadge label="AI (Gemini)" ready={Boolean(health?.services.ai)} />
