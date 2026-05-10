@@ -14,14 +14,15 @@ export const dynamic = "force-dynamic";
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { eventId: string } }
+  { params }: { params: Promise<{ eventId: string }> }
 ) {
   const requestId = getRequestId(req);
   try {
     const actor = await requireAuth();
     enforceRateLimit(`events:rsvp:${actor.userId}`, RATE_LIMIT_PRESETS.writePerUser);
 
-    const eventId = parseOrThrow(idParamSchema, params.eventId);
+    const { eventId: rawEventId } = await params;
+    const eventId = parseOrThrow(idParamSchema, rawEventId);
     const result = await toggleEventRsvp(eventId, actor);
 
     await recordAuditLog({

@@ -75,7 +75,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <ClerkProvider>
+    <ClerkProvider afterSignOutUrl="/">
       <ClerkSessionBridge>{children}</ClerkSessionBridge>
     </ClerkProvider>
   );

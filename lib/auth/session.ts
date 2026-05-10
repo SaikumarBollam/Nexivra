@@ -31,7 +31,7 @@ export async function getAuthenticatedUser(): Promise<AuthenticatedUser | null> 
   }
 
   try {
-    const authResult = await Promise.resolve(auth());
+    const authResult = await auth();
     if (!authResult?.userId) {
       return null;
     }

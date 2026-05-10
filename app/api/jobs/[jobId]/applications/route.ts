@@ -22,14 +22,15 @@ export const dynamic = "force-dynamic";
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { jobId: string } }
+  { params }: { params: Promise<{ jobId: string }> }
 ) {
   const requestId = getRequestId(req);
   try {
     const actor = await requireAuth();
     enforceRateLimit(`jobs:read:${actor.userId}`, RATE_LIMIT_PRESETS.readPerIp);
 
-    const jobId = parseOrThrow(idParamSchema, params.jobId);
+    const { jobId: rawJobId } = await params;
+    const jobId = parseOrThrow(idParamSchema, rawJobId);
     const job = await getJobById(jobId);
     if (!job) {
       throw new NotFoundError("Job listing not found.");
@@ -49,14 +50,15 @@ export async function GET(
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { jobId: string } }
+  { params }: { params: Promise<{ jobId: string }> }
 ) {
   const requestId = getRequestId(req);
   try {
     const actor = await requireAuth();
     enforceRateLimit(`jobs:apply:${actor.userId}`, RATE_LIMIT_PRESETS.writePerUser);
 
-    const jobId = parseOrThrow(idParamSchema, params.jobId);
+    const { jobId: rawJobId } = await params;
+    const jobId = parseOrThrow(idParamSchema, rawJobId);
     const body = await req.json().catch(() => ({}));
     const input = parseOrThrow(applyJobSchema, body);
 

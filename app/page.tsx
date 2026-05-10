@@ -32,15 +32,21 @@ const VALID_TABS = new Set([
 ]);
 
 interface PageProps {
-  searchParams: { [key: string]: string | string[] | undefined };
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }
 
 export default async function Home({ searchParams }: PageProps) {
   const user = await getAuthenticatedUser();
-  const rawTab = typeof searchParams?.tab === "string" ? searchParams.tab : "home";
+  const resolvedSearchParams = await searchParams;
+  const rawTab =
+    typeof resolvedSearchParams?.tab === "string"
+      ? resolvedSearchParams.tab
+      : "home";
   const activeTab = VALID_TABS.has(rawTab) ? rawTab : "home";
   const searchQuery =
-    typeof searchParams?.q === "string" ? searchParams.q.trim() : "";
+    typeof resolvedSearchParams?.q === "string"
+      ? resolvedSearchParams.q.trim()
+      : "";
 
   const databaseConfigured = isDatabaseConfigured();
   const [feedPage, stats] = await Promise.all([

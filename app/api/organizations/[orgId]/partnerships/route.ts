@@ -22,13 +22,14 @@ export const dynamic = "force-dynamic";
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { orgId: string } }
+  { params }: { params: Promise<{ orgId: string }> }
 ) {
   const requestId = getRequestId(req);
   try {
     const actor = await requireAuth();
     enforceRateLimit(`orgs:read:${actor.userId}`, RATE_LIMIT_PRESETS.readPerIp);
-    const orgId = parseOrThrow(idParamSchema, params.orgId);
+    const { orgId: rawOrgId } = await params;
+    const orgId = parseOrThrow(idParamSchema, rawOrgId);
 
     await assertOrgAccess(orgId, actor, ["owner", "admin", "recruiter", "member"]);
     const partnerships = await listOrganizationPartnerships(orgId);
@@ -44,13 +45,14 @@ export async function GET(
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { orgId: string } }
+  { params }: { params: Promise<{ orgId: string }> }
 ) {
   const requestId = getRequestId(req);
   try {
     const actor = await requireAuth();
     enforceRateLimit(`orgs:write:${actor.userId}`, RATE_LIMIT_PRESETS.writePerUser);
-    const orgId = parseOrThrow(idParamSchema, params.orgId);
+    const { orgId: rawOrgId } = await params;
+    const orgId = parseOrThrow(idParamSchema, rawOrgId);
     const body = await req.json();
     const input = parseOrThrow(createPartnershipSchema, body);
 

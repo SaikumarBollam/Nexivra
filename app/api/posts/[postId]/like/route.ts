@@ -17,12 +17,13 @@ export const dynamic = "force-dynamic";
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { postId: string } }
+  { params }: { params: Promise<{ postId: string }> }
 ) {
   const requestId = getRequestId(req);
   try {
     enforceRateLimit(`likes:read:${getClientIp(req)}`, RATE_LIMIT_PRESETS.readPerIp);
-    const postId = parseOrThrow(idParamSchema, params.postId);
+    const { postId: rawPostId } = await params;
+    const postId = parseOrThrow(idParamSchema, rawPostId);
 
     const exists = await postExists(postId);
     if (!exists) {
@@ -41,7 +42,7 @@ export async function GET(
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { postId: string } }
+  { params }: { params: Promise<{ postId: string }> }
 ) {
   const requestId = getRequestId(req);
   try {
@@ -49,7 +50,8 @@ export async function POST(
     const actor = await requireAuth();
     enforceRateLimit(`likes:write:${actor.userId}`, RATE_LIMIT_PRESETS.writePerUser);
 
-    const postId = parseOrThrow(idParamSchema, params.postId);
+    const { postId: rawPostId } = await params;
+    const postId = parseOrThrow(idParamSchema, rawPostId);
     const likes = await addLike(postId, actor);
 
     return NextResponse.json(

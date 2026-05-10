@@ -18,14 +18,15 @@ export const dynamic = "force-dynamic";
 
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: { bookingId: string } }
+  { params }: { params: Promise<{ bookingId: string }> }
 ) {
   const requestId = getRequestId(req);
   try {
     const actor = await requireAuth();
     enforceRateLimit(`bookings:write:${actor.userId}`, RATE_LIMIT_PRESETS.writePerUser);
 
-    const bookingId = parseOrThrow(idParamSchema, params.bookingId);
+    const { bookingId: rawBookingId } = await params;
+    const bookingId = parseOrThrow(idParamSchema, rawBookingId);
     const body = await req.json();
     const input = parseOrThrow(updateBookingStatusSchema, body);
 

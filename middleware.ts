@@ -7,11 +7,11 @@ const clerkConfigured = Boolean(
 
 const clerkHandler = clerkConfigured ? clerkMiddleware() : null;
 
-export default function middleware(req: NextRequest, event: NextFetchEvent) {
+export default async function middleware(req: NextRequest, event: NextFetchEvent) {
   const requestId = req.headers.get("x-request-id") || crypto.randomUUID();
 
   if (clerkHandler) {
-    const res = clerkHandler(req, event);
+    const res = await clerkHandler(req, event);
     if (res instanceof NextResponse) {
       res.headers.set("x-request-id", requestId);
     }

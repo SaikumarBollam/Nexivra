@@ -18,15 +18,16 @@ export const dynamic = "force-dynamic";
 
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: { jobId: string; applicationId: string } }
+  { params }: { params: Promise<{ jobId: string; applicationId: string }> }
 ) {
   const requestId = getRequestId(req);
   try {
     const actor = await requireAuth();
     enforceRateLimit(`jobs:write:${actor.userId}`, RATE_LIMIT_PRESETS.writePerUser);
 
-    const jobId = parseOrThrow(idParamSchema, params.jobId);
-    const applicationId = parseOrThrow(idParamSchema, params.applicationId);
+    const { jobId: rawJobId, applicationId: rawApplicationId } = await params;
+    const jobId = parseOrThrow(idParamSchema, rawJobId);
+    const applicationId = parseOrThrow(idParamSchema, rawApplicationId);
     const body = await req.json();
     const input = parseOrThrow(updateApplicationStatusSchema, body);
 

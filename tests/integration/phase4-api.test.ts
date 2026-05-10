@@ -22,27 +22,27 @@ describe("Phase 4 API routes fail-closed checks (no live secrets)", () => {
     expect((await orgsPOST(req("http://localhost:3000/api/organizations", "POST"))).status).toBe(401);
     expect(
       (await membersGET(req("http://localhost:3000/api/organizations/org_1/members"), {
-        params: { orgId: "org_1" },
+        params: Promise.resolve({ orgId: "org_1" }),
       })).status
     ).toBe(401);
     expect(
       (await membersPOST(req("http://localhost:3000/api/organizations/org_1/members", "POST"), {
-        params: { orgId: "org_1" },
+        params: Promise.resolve({ orgId: "org_1" }),
       })).status
     ).toBe(401);
     expect(
       (await partnershipsGET(req("http://localhost:3000/api/organizations/org_1/partnerships"), {
-        params: { orgId: "org_1" },
+        params: Promise.resolve({ orgId: "org_1" }),
       })).status
     ).toBe(401);
     expect(
       (await partnershipsPOST(req("http://localhost:3000/api/organizations/org_1/partnerships", "POST"), {
-        params: { orgId: "org_1" },
+        params: Promise.resolve({ orgId: "org_1" }),
       })).status
     ).toBe(401);
     expect(
       (await analyticsGET(req("http://localhost:3000/api/organizations/org_1/analytics?format=csv"), {
-        params: { orgId: "org_1" },
+        params: Promise.resolve({ orgId: "org_1" }),
       })).status
     ).toBe(401);
     expect((await startupsPOST(req("http://localhost:3000/api/startups", "POST"))).status).toBe(401);

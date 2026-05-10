@@ -22,12 +22,13 @@ export const dynamic = "force-dynamic";
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { postId: string } }
+  { params }: { params: Promise<{ postId: string }> }
 ) {
   const requestId = getRequestId(req);
   try {
     enforceRateLimit(`comments:read:${getClientIp(req)}`, RATE_LIMIT_PRESETS.readPerIp);
-    const postId = parseOrThrow(idParamSchema, params.postId);
+    const { postId: rawPostId } = await params;
+    const postId = parseOrThrow(idParamSchema, rawPostId);
 
     const exists = await postExists(postId);
     if (!exists) {
@@ -46,14 +47,15 @@ export async function GET(
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { postId: string } }
+  { params }: { params: Promise<{ postId: string }> }
 ) {
   const requestId = getRequestId(req);
   try {
     const actor = await requireAuth();
     enforceRateLimit(`comments:write:${actor.userId}`, RATE_LIMIT_PRESETS.writePerUser);
 
-    const postId = parseOrThrow(idParamSchema, params.postId);
+    const { postId: rawPostId } = await params;
+    const postId = parseOrThrow(idParamSchema, rawPostId);
     const body = await req.json();
     const input = parseOrThrow(createCommentSchema, body);
 

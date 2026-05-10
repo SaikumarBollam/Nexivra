@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { SignedIn, SignedOut, SignInButton, UserButton } from "@clerk/nextjs";
+import { Show, SignInButton, UserButton } from "@clerk/nextjs";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useCurrentSession } from "@/components/auth/AuthProvider";
@@ -29,16 +29,16 @@ export function AuthControls() {
 
   return (
     <>
-      <SignedIn>
-        <UserButton afterSignOutUrl="/" />
-      </SignedIn>
-      <SignedOut>
+      <Show when="signed-in">
+        <UserButton />
+      </Show>
+      <Show when="signed-out">
         <SignInButton mode="modal">
           <Button className="rounded-full" variant="secondary" size="sm">
             Sign In
           </Button>
         </SignInButton>
-      </SignedOut>
+      </Show>
     </>
   );
 }

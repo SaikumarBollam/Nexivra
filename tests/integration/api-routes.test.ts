@@ -38,7 +38,7 @@ describe("API route security & fail-closed behavior (no secrets configured)", ()
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify("attacker_spoofed_id"),
     });
-    const res = await likePOST(req, { params: { postId: "post_1" } });
+    const res = await likePOST(req, { params: Promise.resolve({ postId: "post_1" }) });
     expect(res.status).toBe(401);
     const body = await res.json();
     expect(body.error.code).toBe("UNAUTHORIZED");
@@ -48,20 +48,20 @@ describe("API route security & fail-closed behavior (no secrets configured)", ()
     const req = new NextRequest("http://localhost:3000/api/posts/post_1/dislike", {
       method: "POST",
     });
-    const res = await dislikePOST(req, { params: { postId: "post_1" } });
+    const res = await dislikePOST(req, { params: Promise.resolve({ postId: "post_1" }) });
     expect(res.status).toBe(401);
   });
 
   it("GET /api/posts/:id/like rejects invalid post IDs with 400", async () => {
     const req = new NextRequest("http://localhost:3000/api/posts/bad$id/like");
-    const res = await likeGET(req, { params: { postId: "bad$id" } });
+    const res = await likeGET(req, { params: Promise.resolve({ postId: "bad$id" }) });
     expect(res.status).toBe(400);
     expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
   });
 
   it("GET /api/posts/:id/comments returns 503 when database is not configured", async () => {
     const req = new NextRequest("http://localhost:3000/api/posts/post_1/comments");
-    const res = await commentsGET(req, { params: { postId: "post_1" } });
+    const res = await commentsGET(req, { params: Promise.resolve({ postId: "post_1" }) });
     expect(res.status).toBe(503);
     expect((await res.json()).error.code).toBe("DATABASE_NOT_CONFIGURED");
   });
@@ -72,7 +72,7 @@ describe("API route security & fail-closed behavior (no secrets configured)", ()
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ textMessage: "hello" }),
     });
-    const res = await commentsPOST(req, { params: { postId: "post_1" } });
+    const res = await commentsPOST(req, { params: Promise.resolve({ postId: "post_1" }) });
     expect(res.status).toBe(401);
   });
 

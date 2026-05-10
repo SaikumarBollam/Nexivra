@@ -34,7 +34,7 @@ describe("Phase 3 API routes fail-closed checks (no live secrets)", () => {
     expect((await eventsPOST(req("http://localhost:3000/api/events", "POST"))).status).toBe(401);
     expect(
       (await rsvpPOST(req("http://localhost:3000/api/events/ev_1/rsvp", "POST"), {
-        params: { eventId: "ev_1" },
+        params: Promise.resolve({ eventId: "ev_1" }),
       })).status
     ).toBe(401);
     expect((await messagesGET(req("http://localhost:3000/api/messages"))).status).toBe(401);

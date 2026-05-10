@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { postId: string } }
+  { params }: { params: Promise<{ postId: string }> }
 ) {
   const requestId = getRequestId(req);
   try {
@@ -17,7 +17,8 @@ export async function POST(
     const actor = await requireAuth();
     enforceRateLimit(`likes:write:${actor.userId}`, RATE_LIMIT_PRESETS.writePerUser);
 
-    const postId = parseOrThrow(idParamSchema, params.postId);
+    const { postId: rawPostId } = await params;
+    const postId = parseOrThrow(idParamSchema, rawPostId);
     const likes = await removeLike(postId, actor.userId);
 
     return NextResponse.json(

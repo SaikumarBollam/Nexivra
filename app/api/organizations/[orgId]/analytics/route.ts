@@ -13,13 +13,14 @@ export const dynamic = "force-dynamic";
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { orgId: string } }
+  { params }: { params: Promise<{ orgId: string }> }
 ) {
   const requestId = getRequestId(req);
   try {
     const actor = await requireAuth();
     enforceRateLimit(`orgs:analytics:${actor.userId}`, RATE_LIMIT_PRESETS.readPerIp);
-    const orgId = parseOrThrow(idParamSchema, params.orgId);
+    const { orgId: rawOrgId } = await params;
+    const orgId = parseOrThrow(idParamSchema, rawOrgId);
 
     await assertOrgAccess(orgId, actor, ["owner", "admin", "recruiter"]);
     const analytics = await getOrganizationAnalytics(orgId);
