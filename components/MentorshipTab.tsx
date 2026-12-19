@@ -1,287 +1,512 @@
-'use client';
+"use client";
 
-import React, { useState } from 'react';
-import { GraduationCap, Calendar, Clock, Star, DollarSign, Check, Video, Search, User, Sparkles } from 'lucide-react';
-import { toast } from 'sonner';
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  AlertCircle,
+  Calendar,
+  Check,
+  Clock,
+  GraduationCap,
+  Loader2,
+  Plus,
+  Search,
+  Video,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
+import { useCurrentSession } from "@/components/auth/AuthProvider";
+import ProfilePhoto from "@/components/shared/ProfilePhoto";
+import type { MentorDTO, MentorshipBookingDTO } from "@/types/domain";
 
-interface Mentor {
-  id: string;
-  name: string;
-  title: string;
-  company: string;
-  bio: string;
-  skills: string[];
-  price: string;
-  rating: number;
-  image: string;
-  reviews: number;
-}
-
-interface Booking {
-  id: string;
-  mentorName: string;
-  topic: string;
-  date: string;
-  time: string;
-}
-
-const initialMentors: Mentor[] = [
-  {
-    id: "1",
-    name: "Siddharth Roy",
-    title: "Senior Software Engineer",
-    company: "Google",
-    bio: "Ex-Amazon, 8+ years experience in systems engineering and scalability. Passionate about helping students crack Tier 1 tech companies and design robust backend systems.",
-    skills: ["System Design", "Backend Engineering", "Resume Review", "Mock Interviews"],
-    price: "₹1,200",
-    rating: 4.9,
-    reviews: 48,
-    image: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150"
-  },
-  {
-    id: "2",
-    name: "Neha Sharma",
-    title: "Product Manager",
-    company: "Microsoft",
-    bio: "7 years of product lifecycle management in SaaS. I will guide you on transition from engineering to product management, product case interviews, and design questions.",
-    skills: ["Product Management", "Product Strategy", "Case Studies", "Career Transition"],
-    price: "₹1,500",
-    rating: 4.8,
-    reviews: 35,
-    image: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150"
-  },
-  {
-    id: "3",
-    name: "Aditya Patel",
-    title: "AI Research Scientist",
-    company: "OpenAI",
-    bio: "Deep learning expert focusing on massive LLM alignment and agentic frameworks. Book with me for PhD guidance, publication reviews, and core Machine Learning roadmaps.",
-    skills: ["Deep Learning", "Generative AI", "PhD / Research Guidance", "PyTorch"],
-    price: "₹2,000",
-    rating: 5.0,
-    reviews: 22,
-    image: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150"
-  },
-  {
-    id: "4",
-    name: "Priyanka Sen",
-    title: "Co-Founder & CEO",
-    company: "FinTech AI",
-    bio: "Raised $5M+ in venture capital. I help alumni startups with business model canvas, fundraising tactics, seed pitches, and finding the initial product-market fit.",
-    skills: ["Pitch Deck Review", "Fundraising", "Product Market Fit", "B2B SaaS Strategy"],
-    price: "₹2,500",
-    rating: 4.9,
-    reviews: 19,
-    image: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150"
+function formatFee(cents: number, currency: string): string {
+  if (cents <= 0) return "Free";
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 0,
+    }).format(cents / 100);
+  } catch {
+    return `${currency} ${(cents / 100).toFixed(0)}`;
   }
-];
+}
 
 export default function MentorshipTab() {
-  const [mentors] = useState<Mentor[]>(initialMentors);
+  const { user, isSignedIn } = useCurrentSession();
+  const [mentors, setMentors] = useState<MentorDTO[]>([]);
+  const [bookings, setBookings] = useState<MentorshipBookingDTO[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [activeBookingMentor, setActiveBookingMentor] = useState<Mentor | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  // Booking Form State
+  // Mentor profile form
+  const [showMentorForm, setShowMentorForm] = useState(false);
+  const [mTitle, setMTitle] = useState("");
+  const [mCompany, setMCompany] = useState("");
+  const [mBio, setMBio] = useState("");
+  const [mSkills, setMSkills] = useState("");
+  const [mFee, setMFee] = useState("0");
+  const [mCurrency, setMCurrency] = useState("INR");
+  const [savingMentor, setSavingMentor] = useState(false);
+
+  // Booking modal
+  const [activeBookingMentor, setActiveBookingMentor] = useState<MentorDTO | null>(null);
   const [topic, setTopic] = useState("Mock Interview & Prep");
   const [date, setDate] = useState("");
   const [time, setTime] = useState("10:00 AM - 10:45 AM");
   const [notes, setNotes] = useState("");
+  const [bookingLoading, setBookingLoading] = useState(false);
 
-  const handleBookSession = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeBookingMentor) return;
-    if (!date) {
-      toast.error("Please pick a session date!");
+  const fetchMentors = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams();
+      if (searchTerm.trim()) params.set("q", searchTerm.trim());
+      const res = await fetch(`/api/mentors?${params.toString()}`, { cache: "no-store" });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(data?.error?.message || "Unable to load mentors.");
+        setMentors([]);
+        return;
+      }
+      setMentors(Array.isArray(data?.mentors) ? data.mentors : []);
+    } catch {
+      setError("Network error while loading mentors.");
+    } finally {
+      setLoading(false);
+    }
+  }, [searchTerm]);
+
+  const fetchBookings = useCallback(async () => {
+    if (!isSignedIn) {
+      setBookings([]);
       return;
     }
+    try {
+      const res = await fetch("/api/mentorship/bookings", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      setBookings(Array.isArray(data?.bookings) ? data.bookings : []);
+    } catch {
+      // Non-blocking
+    }
+  }, [isSignedIn]);
 
-    const newBooking: Booking = {
-      id: Math.random().toString(36).substring(2, 9),
-      mentorName: activeBookingMentor.name,
-      topic,
-      date,
-      time
-    };
+  useEffect(() => {
+    const timer = setTimeout(fetchMentors, 200);
+    return () => clearTimeout(timer);
+  }, [fetchMentors]);
 
-    setBookings([newBooking, ...bookings]);
-    toast.success(`Session booked with ${activeBookingMentor.name} for ${date} at ${time}!`);
-    
-    // Reset
-    setActiveBookingMentor(null);
-    setTopic("Mock Interview & Prep");
-    setDate("");
-    setNotes("");
+  useEffect(() => {
+    fetchBookings();
+  }, [fetchBookings]);
+
+  const handleSaveMentor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isSignedIn) {
+      toast.error("Please sign in first.");
+      return;
+    }
+    setSavingMentor(true);
+    try {
+      const feeCents = Math.max(0, Math.round(Number(mFee || 0) * 100));
+      const skills = mSkills
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const res = await fetch("/api/mentors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: mTitle.trim(),
+          company: mCompany.trim(),
+          bio: mBio.trim(),
+          skills,
+          sessionFeeCents: feeCents,
+          currency: mCurrency,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        toast.error(data?.error?.message || "Failed to save mentor profile.");
+        return;
+      }
+      toast.success("Mentor profile saved.");
+      setShowMentorForm(false);
+      fetchMentors();
+    } catch {
+      toast.error("Network error while saving mentor profile.");
+    } finally {
+      setSavingMentor(false);
+    }
   };
 
-  const filteredMentors = mentors.filter(mentor => {
-    return mentor.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-           mentor.skills.some(skill => skill.toLowerCase().includes(searchTerm.toLowerCase())) ||
-           mentor.title.toLowerCase().includes(searchTerm.toLowerCase());
-  });
+  const handleBookSession = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeBookingMentor || !isSignedIn) return;
+    setBookingLoading(true);
+    try {
+      const res = await fetch("/api/mentorship/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mentorId: activeBookingMentor.userId,
+          topic,
+          scheduledDate: date,
+          timeSlot: time,
+          notes: notes.trim() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        toast.error(data?.error?.message || "Failed to request session.");
+        return;
+      }
+      toast.success(`Session request sent to ${activeBookingMentor.name}.`);
+      setActiveBookingMentor(null);
+      setDate("");
+      setNotes("");
+      fetchBookings();
+    } catch {
+      toast.error("Network error while booking session.");
+    } finally {
+      setBookingLoading(false);
+    }
+  };
+
+  const handleBookingStatus = async (
+    bookingId: string,
+    status: "confirmed" | "completed" | "cancelled"
+  ) => {
+    try {
+      const res = await fetch(`/api/mentorship/bookings/${encodeURIComponent(bookingId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        toast.error(data?.error?.message || "Failed to update session status.");
+        return;
+      }
+      setBookings((prev) =>
+        prev.map((b) => (b.id === bookingId ? { ...b, status } : b))
+      );
+      toast.success(`Session marked ${status}.`);
+    } catch {
+      toast.error("Network error while updating session.");
+    }
+  };
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
-      <div className="border-b border-gray-100 pb-4 mb-6">
-        <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-          <GraduationCap className="text-indigo-600" size={24} />
-          Paid Alumni Mentorship Program
-        </h2>
-        <p className="text-sm text-gray-500 mt-1">Book 1:1 private advisory sessions with top alumni working in leading global firms.</p>
+    <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm space-y-6">
+      <div className="flex flex-wrap justify-between items-center gap-3 border-b border-gray-100 pb-4">
+        <div>
+          <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
+            <GraduationCap className="text-indigo-600" size={24} />
+            Mentorship Program
+          </h2>
+          <p className="text-sm text-gray-500 mt-1">
+            Discover mentors, request 1:1 sessions, and track scheduled mentorship calls. (Online payment checkout arrives in Phase 6.)
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            if (!isSignedIn) {
+              toast.error("Please sign in to become a mentor.");
+              return;
+            }
+            setShowMentorForm((v) => !v);
+          }}
+          className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-1.5 shadow-sm"
+        >
+          <Plus size={15} /> Become a Mentor
+        </button>
       </div>
 
-      {/* Bookings Overview Panel (Conditional) */}
+      {showMentorForm && (
+        <form
+          onSubmit={handleSaveMentor}
+          className="bg-indigo-50/40 border border-indigo-100 rounded-xl p-5 space-y-3"
+        >
+          <h3 className="text-sm font-bold text-indigo-900">Your Mentor Listing</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <input
+              type="text"
+              placeholder="Title (e.g. Staff Engineer) *"
+              value={mTitle}
+              onChange={(e) => setMTitle(e.target.value)}
+              required
+              className="text-xs p-2.5 border border-gray-200 rounded-lg bg-white"
+            />
+            <input
+              type="text"
+              placeholder="Company *"
+              value={mCompany}
+              onChange={(e) => setMCompany(e.target.value)}
+              required
+              className="text-xs p-2.5 border border-gray-200 rounded-lg bg-white"
+            />
+            <input
+              type="text"
+              placeholder="Skills (comma separated) *"
+              value={mSkills}
+              onChange={(e) => setMSkills(e.target.value)}
+              required
+              className="text-xs p-2.5 border border-gray-200 rounded-lg bg-white"
+            />
+            <div className="flex gap-2">
+              <input
+                type="number"
+                min={0}
+                step="1"
+                placeholder="Fee (0 = Free)"
+                value={mFee}
+                onChange={(e) => setMFee(e.target.value)}
+                className="flex-1 text-xs p-2.5 border border-gray-200 rounded-lg bg-white"
+              />
+              <select
+                value={mCurrency}
+                onChange={(e) => setMCurrency(e.target.value)}
+                className="text-xs p-2.5 border border-gray-200 rounded-lg bg-white"
+              >
+                <option value="INR">INR</option>
+                <option value="USD">USD</option>
+                <option value="EUR">EUR</option>
+                <option value="GBP">GBP</option>
+              </select>
+            </div>
+          </div>
+          <textarea
+            placeholder="Share your experience and how you help mentees * (min 10 chars)"
+            value={mBio}
+            onChange={(e) => setMBio(e.target.value)}
+            required
+            minLength={10}
+            rows={3}
+            className="w-full text-xs p-2.5 border border-gray-200 rounded-lg bg-white"
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowMentorForm(false)}
+              className="px-3 py-1.5 border border-gray-200 rounded-lg text-xs"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingMentor}
+              className="px-4 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-semibold disabled:opacity-50"
+            >
+              {savingMentor ? "Saving..." : "Publish Mentor Profile"}
+            </button>
+          </div>
+        </form>
+      )}
+
       {bookings.length > 0 && (
-        <div className="mb-8 border border-emerald-100 bg-emerald-50/30 rounded-xl p-5 animate-fadeIn">
-          <h3 className="font-bold text-sm text-emerald-900 mb-3 flex items-center gap-1.5">
-            <Video className="text-emerald-600 animate-pulse" size={17} />
-            Your Scheduled Sessions ({bookings.length})
+        <div className="border border-emerald-100 bg-emerald-50/30 rounded-xl p-5 space-y-3">
+          <h3 className="font-bold text-sm text-emerald-900 flex items-center gap-1.5">
+            <Video className="text-emerald-600" size={16} />
+            Your Mentorship Sessions ({bookings.length})
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {bookings.map((b) => (
-              <div key={b.id} className="bg-white border border-emerald-100 rounded-lg p-3.5 flex gap-3 shadow-sm">
-                <div className="bg-emerald-50 text-emerald-700 w-10 h-10 rounded-full flex items-center justify-center font-bold flex-shrink-0">
-                  {b.mentorName.charAt(0)}
+              <div
+                key={b.id}
+                className="bg-white border border-emerald-100 rounded-lg p-3.5 space-y-2 shadow-sm"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-gray-900">
+                      {b.roleInBooking === "mentor" ? b.menteeName : b.mentorName}
+                    </p>
+                    <p className="text-[11px] text-gray-500">
+                      {b.topic} · {b.roleInBooking === "mentor" ? "Mentee" : "Mentor"}
+                    </p>
+                    <p className="text-[10px] text-indigo-600 font-semibold flex items-center gap-1 mt-1">
+                      <Calendar size={11} /> {b.scheduledDate} | <Clock size={11} /> {b.timeSlot}
+                    </p>
+                  </div>
+                  <span className="bg-gray-100 text-gray-700 text-[10px] font-bold px-2 py-0.5 rounded capitalize">
+                    {b.status}
+                  </span>
                 </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-gray-900">{b.mentorName}</p>
-                  <p className="text-[11px] text-gray-500 truncate">{b.topic}</p>
-                  <p className="text-[10px] text-indigo-600 font-semibold flex items-center gap-1 mt-1.5">
-                    <Calendar size={11} /> {b.date} | <Clock size={11} /> {b.time}
-                  </p>
-                </div>
-                <span className="self-center bg-emerald-100 text-emerald-800 text-[9px] font-bold px-2 py-0.5 rounded">
-                  Confirmed
-                </span>
+                {b.status !== "cancelled" && b.status !== "completed" && (
+                  <div className="flex gap-1.5 pt-1">
+                    {b.roleInBooking === "mentor" && b.status === "requested" && (
+                      <button
+                        type="button"
+                        onClick={() => handleBookingStatus(b.id, "confirmed")}
+                        className="text-[10px] font-semibold px-2.5 py-1 rounded bg-emerald-600 text-white flex items-center gap-1"
+                      >
+                        <Check size={11} /> Confirm
+                      </button>
+                    )}
+                    {b.roleInBooking === "mentor" && b.status === "confirmed" && (
+                      <button
+                        type="button"
+                        onClick={() => handleBookingStatus(b.id, "completed")}
+                        className="text-[10px] font-semibold px-2.5 py-1 rounded bg-indigo-600 text-white"
+                      >
+                        Mark Complete
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleBookingStatus(b.id, "cancelled")}
+                      className="text-[10px] font-semibold px-2.5 py-1 rounded border border-gray-200 text-gray-600 flex items-center gap-1"
+                    >
+                      <X size={11} /> Cancel
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
           </div>
         </div>
       )}
 
-      {/* Search Input */}
-      <div className="relative mb-6">
-        <Search className="absolute left-3 top-3 text-gray-400" size={18} />
+      <div className="relative">
+        <Search className="absolute left-3 top-2.5 text-gray-400" size={16} />
         <input
           type="text"
-          placeholder="Search mentors by name, skill, domain, or company..."
-          className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
+          placeholder="Search mentors by name, skill, title, or company..."
+          className="w-full pl-9 pr-4 py-2 border border-gray-200 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500"
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
         />
       </div>
 
-      {/* Mentors Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {filteredMentors.map((mentor) => (
-          <div 
-            key={mentor.id} 
-            className="border border-gray-100 hover:border-indigo-100 rounded-xl p-5 hover:shadow-md transition-all flex flex-col justify-between"
-          >
-            <div>
-              <div className="flex gap-4 mb-4">
-                <img
-                  src={mentor.image}
-                  alt={mentor.name}
-                  className="w-14 h-14 rounded-full object-cover border border-indigo-100"
-                />
-                <div className="min-w-0">
-                  <h3 className="font-bold text-gray-900 text-base leading-none">{mentor.name}</h3>
-                  <p className="text-xs text-gray-500 font-semibold mt-1.5">{mentor.title} at <span className="text-indigo-600">{mentor.company}</span></p>
-                  <div className="flex items-center gap-1.5 mt-1.5">
-                    <span className="flex items-center gap-0.5 text-xs text-amber-500 font-bold">
-                      <Star size={13} fill="currentColor" />
-                      {mentor.rating}
-                    </span>
-                    <span className="text-[10px] text-gray-400 font-medium">({mentor.reviews} reviews)</span>
+      {error && (
+        <div className="bg-amber-50 border border-amber-200 rounded-lg p-3.5 text-xs text-amber-900 flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="flex justify-center py-12 text-xs text-gray-500 gap-2">
+          <Loader2 className="w-4 h-4 animate-spin" />
+          Loading mentors...
+        </div>
+      ) : mentors.length === 0 ? (
+        <div className="text-center py-12 text-gray-400 border border-dashed border-gray-200 rounded-xl">
+          <p className="text-sm font-semibold text-gray-600">No active mentors listed yet</p>
+          <p className="text-xs mt-1">Click &ldquo;Become a Mentor&rdquo; to offer guidance to the community.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {mentors.map((mentor) => {
+            const isSelf = user?.userId === mentor.userId;
+            return (
+              <div
+                key={mentor.userId}
+                className="border border-gray-100 rounded-xl p-5 flex flex-col justify-between hover:shadow-sm transition-all"
+              >
+                <div>
+                  <div className="flex gap-3 mb-3">
+                    <ProfilePhoto src={mentor.profilePhoto} className="w-12 h-12" />
+                    <div className="min-w-0">
+                      <h3 className="font-bold text-gray-900 text-sm">{mentor.name}</h3>
+                      <p className="text-xs text-gray-500 font-medium">
+                        {mentor.title} at <span className="text-indigo-600">{mentor.company}</span>
+                      </p>
+                    </div>
+                  </div>
+                  <p className="text-xs text-gray-600 leading-relaxed mb-3 border-l-2 border-indigo-100 pl-2">
+                    {mentor.bio}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5 mb-4">
+                    {mentor.skills.map((skill) => (
+                      <span
+                        key={skill}
+                        className="bg-indigo-50 text-indigo-700 text-[10px] px-2 py-0.5 rounded font-medium"
+                      >
+                        {skill}
+                      </span>
+                    ))}
                   </div>
                 </div>
+
+                <div className="flex items-center justify-between border-t border-gray-50 pt-3">
+                  <div>
+                    <p className="text-[10px] text-gray-400 uppercase font-bold">Session Rate</p>
+                    <p className="text-base font-black text-indigo-600">
+                      {formatFee(mentor.sessionFeeCents, mentor.currency)}
+                    </p>
+                  </div>
+                  {!isSelf && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!isSignedIn) {
+                          toast.error("Please sign in to request a session.");
+                          return;
+                        }
+                        setActiveBookingMentor(mentor);
+                      }}
+                      className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2 rounded-lg flex items-center gap-1"
+                    >
+                      <Calendar size={14} /> Request Session
+                    </button>
+                  )}
+                </div>
               </div>
+            );
+          })}
+        </div>
+      )}
 
-              <p className="text-xs text-gray-600 leading-relaxed italic mb-4 border-l-2 border-indigo-100 pl-2">
-                &ldquo;{mentor.bio}&rdquo;
-              </p>
-
-              {/* Skills tags */}
-              <div className="flex flex-wrap gap-1.5 mb-5">
-                {mentor.skills.map((skill, index) => (
-                  <span key={index} className="bg-indigo-50 text-indigo-700 text-[10px] px-2 py-0.5 rounded font-medium">
-                    {skill}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between border-t border-gray-50 pt-4 mt-auto">
+      {activeBookingMentor && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl border border-gray-100 max-w-md w-full p-6 space-y-4">
+            <div className="flex justify-between items-start">
               <div>
-                <p className="text-[10px] text-gray-400 uppercase font-bold tracking-wider leading-none">Mentorship Fee</p>
-                <p className="text-lg font-black text-indigo-600 mt-1 flex items-center">
-                  <DollarSign size={16} />
-                  {mentor.price} <span className="text-xs text-gray-500 font-normal ml-0.5">/ 45-min</span>
+                <h3 className="font-bold text-gray-900 text-base">Request 1:1 Session</h3>
+                <p className="text-xs text-indigo-600 font-semibold">
+                  With {activeBookingMentor.name}
                 </p>
               </div>
               <button
-                onClick={() => setActiveBookingMentor(mentor)}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2 rounded-lg flex items-center gap-1 transition-all shadow-sm"
-              >
-                <Calendar size={14} />
-                Book Session
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Booking Form Overlay / Modal */}
-      {activeBookingMentor && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-xl shadow-xl border border-gray-100 max-w-md w-full p-6 animate-scaleUp">
-            <div className="flex justify-between items-start mb-4">
-              <div>
-                <h3 className="font-bold text-gray-900 text-base">Schedule 1:1 Session</h3>
-                <p className="text-xs text-indigo-600 font-semibold mt-0.5">With {activeBookingMentor.name}</p>
-              </div>
-              <button
+                type="button"
                 onClick={() => setActiveBookingMentor(null)}
-                className="text-gray-400 hover:text-gray-600 text-sm font-semibold"
+                className="text-gray-400 hover:text-gray-700"
               >
                 ✕
               </button>
             </div>
-
-            <form onSubmit={handleBookSession} className="space-y-4">
+            <form onSubmit={handleBookSession} className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">Session Focus *</label>
-                <select
-                  className="w-full text-xs p-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-500 bg-white"
+                <label className="block text-xs font-semibold text-gray-600 mb-1">Topic *</label>
+                <input
+                  type="text"
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
-                >
-                  <option value="Mock Interview & Prep">Mock Interview & Prep</option>
-                  <option value="System Design Deep-Dive">System Design Deep-Dive</option>
-                  <option value="Resume Review & Critique">Resume Review & Critique</option>
-                  <option value="Startup Pitch Advice">Startup Pitch Advice</option>
-                  <option value="General Career Mentorship">General Career Mentorship</option>
-                </select>
+                  required
+                  className="w-full text-xs p-2.5 border border-gray-200 rounded-lg"
+                />
               </div>
-
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">Pick Date *</label>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">Date *</label>
                 <input
                   type="date"
-                  className="w-full text-xs p-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-500 bg-white"
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
                   required
+                  className="w-full text-xs p-2.5 border border-gray-200 rounded-lg"
                 />
               </div>
-
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">Time Slot (45-Mins) *</label>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">Time Slot *</label>
                 <select
-                  className="w-full text-xs p-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-500 bg-white"
                   value={time}
                   onChange={(e) => setTime(e.target.value)}
+                  className="w-full text-xs p-2.5 border border-gray-200 rounded-lg bg-white"
                 >
                   <option value="09:00 AM - 09:45 AM">09:00 AM - 09:45 AM</option>
                   <option value="10:00 AM - 10:45 AM">10:00 AM - 10:45 AM</option>
@@ -290,37 +515,31 @@ export default function MentorshipTab() {
                   <option value="06:30 PM - 07:15 PM">06:30 PM - 07:15 PM</option>
                 </select>
               </div>
-
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">Share your questions or goals (Optional)</label>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">
+                  Goals / Questions (optional)
+                </label>
                 <textarea
-                  placeholder="Tell your mentor what you want to focus on to get the most out of your 45 minutes..."
-                  className="w-full text-xs p-2.5 border border-gray-200 rounded-lg h-20 focus:ring-2 focus:ring-indigo-500 bg-white"
+                  rows={3}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                ></textarea>
+                  className="w-full text-xs p-2.5 border border-gray-200 rounded-lg"
+                />
               </div>
-
-              <div className="bg-indigo-50 p-3 rounded-lg flex items-center justify-between mb-4">
-                <span className="text-xs text-indigo-900 font-bold flex items-center gap-1">
-                  <Sparkles size={14} className="text-indigo-600" /> Total Fee
-                </span>
-                <span className="text-sm font-black text-indigo-700">{activeBookingMentor.price}</span>
-              </div>
-
               <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => setActiveBookingMentor(null)}
-                  className="flex-1 py-2.5 border border-gray-200 text-gray-700 rounded-lg text-xs font-semibold hover:bg-gray-50"
+                  className="flex-1 py-2 border border-gray-200 rounded-lg text-xs font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow-sm"
+                  disabled={bookingLoading}
+                  className="flex-1 py-2 bg-indigo-600 text-white rounded-lg text-xs font-bold disabled:opacity-50"
                 >
-                  Confirm & Schedule
+                  {bookingLoading ? "Requesting..." : "Send Request"}
                 </button>
               </div>
             </form>

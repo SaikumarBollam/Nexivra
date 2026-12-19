@@ -1,164 +1,207 @@
-"use server"
+"use server";
 
-import { Post } from "@/models/post.model";
-import { IUser } from "@/models/user.model";
-import { currentUser } from "./mock-clerk-server"
-import { v2 as cloudinary } from 'cloudinary';
-import connectDB from "./db";
 import { revalidatePath } from "next/cache";
-import { Comment } from "@/models/comment.model";
+import { assertOwnerOrAdmin, requireAuth } from "@/lib/auth/session";
+import { isDatabaseConfigured } from "@/lib/config/env";
+import { recordAuditLog } from "@/lib/db/repositories/audit.repository";
+import {
+  createComment,
+  createPost,
+  deletePost,
+  fetchDatabaseMetrics,
+  getPostById,
+  listPosts,
+} from "@/lib/db/repositories/posts.repository";
+import { AppError } from "@/lib/http/errors";
+import { logger } from "@/lib/observability/logger";
+import { uploadValidatedImage } from "@/lib/security/media";
+import { enforceRateLimit, RATE_LIMIT_PRESETS } from "@/lib/security/rate-limit";
+import {
+  createCommentSchema,
+  createPostSchema,
+  idParamSchema,
+  parseOrThrow,
+} from "@/lib/validation/schemas";
+import type {
+  ActionResult,
+  CommentDTO,
+  DatabaseMetricsDTO,
+  PaginatedResult,
+  PostDTO,
+} from "@/types/domain";
 
-cloudinary.config({
-    cloud_name: process.env.CLOUD_NAME,
-    api_key: process.env.API_KEY,
-    api_secret: process.env.API_SECRET
-});
-
-// creating post using server actions
-export const createPostAction = async (inputText: string, selectedFile: string) => {
-    await connectDB();
-    const user = await currentUser();
-    if (!user) throw new Error('User not athenticated');
-    if (!inputText) throw new Error('Input field is required');
-
-    const image = selectedFile;
-
-
-    const userDatabase: IUser = {
-        firstName: user.firstName || "Patel",
-        lastName: user.lastName || "Mern Stack",
-        userId: user.id,
-        profilePhoto: user.imageUrl
-    }
-    let uploadResponse;
-    try {
-        if (image) {
-            //1. create post with image
-            uploadResponse = await cloudinary.uploader.upload(image);
-            await Post.create({
-                description: inputText,
-                user: userDatabase,
-                imageUrl: uploadResponse?.secure_url // yha pr image url ayega from cloudinary
-            })
-        } else {
-            //2. create post with text only
-            await Post.create({
-                description: inputText,
-                user: userDatabase
-            })
-        }
-        revalidatePath("/");
-    } catch (error: any) {
-        throw new Error(error);
-    }
-}
-// get all post using server actions
-export const getAllPosts = async () => {
-    try {
-        await connectDB();
-        const posts = await Post.find().sort({ createdAt: -1 }).populate({ path: 'comments', options: { sort: { createdAt: -1 } } });
-        if(!posts) return [];
-        return JSON.parse(JSON.stringify(posts));
-    } catch (error) {
-        console.log(error);
-    }
+function toActionError<T>(error: unknown, fallbackMessage: string): ActionResult<T> {
+  if (error instanceof AppError) {
+    return {
+      success: false,
+      error: error.message,
+      code: error.code,
+    };
+  }
+  logger.error(fallbackMessage, { error });
+  return {
+    success: false,
+    error: fallbackMessage,
+    code: "INTERNAL_ERROR",
+  };
 }
 
-// delete post by id
-export const deletePostAction = async (postId: string) => {
-    await connectDB();
-    const user = await currentUser();
-    if (!user) throw new Error('User not authenticated.');
-    const post = await Post.findById(postId);
-    if (!post) throw new Error('Post not found.');
+export async function createPostAction(
+  inputText: string,
+  selectedFile?: string
+): Promise<ActionResult<PostDTO>> {
+  try {
+    const actor = await requireAuth();
+    enforceRateLimit(`posts:write:${actor.userId}`, RATE_LIMIT_PRESETS.writePerUser);
 
-    // keval apni hi post delete kr payega.
-    if (post.user.userId !== user.id) {
-        throw new Error('You are not an owner of this Post.');
+    const validated = parseOrThrow(createPostSchema, {
+      description: inputText,
+      imageDataUrl: selectedFile || "",
+    });
+
+    let imageUrl: string | undefined;
+    if (validated.imageDataUrl) {
+      imageUrl = await uploadValidatedImage(validated.imageDataUrl, actor.userId);
     }
-    try {
-        await Post.deleteOne({ _id: postId });
-        revalidatePath("/");
-    } catch (error: any) {
-        throw new Error('An error occurred', error);
-    }
+
+    const post = await createPost({
+      user: actor,
+      description: validated.description,
+      imageUrl,
+    });
+
+    await recordAuditLog({
+      actorId: actor.userId,
+      action: "post.created",
+      resourceType: "post",
+      resourceId: post._id,
+      metadata: { hasImage: Boolean(imageUrl), via: "server_action" },
+    });
+
+    revalidatePath("/");
+    return { success: true, data: post };
+  } catch (error) {
+    return toActionError(error, "Unable to create post right now.");
+  }
 }
 
-export const createCommentAction = async (postId: string, formData: FormData) => {
-    try {
-        const user = await currentUser();
-        if (!user) throw new Error("User not authenticated");
-        const inputText = formData.get('inputText') as string;
-        if (!inputText) throw new Error("Field is required");
-        if (!postId) throw new Error("Post id required");
+export async function getFeedPage(
+  searchQuery?: string,
+  limit = 15
+): Promise<PaginatedResult<PostDTO>> {
+  if (!isDatabaseConfigured()) {
+    return { items: [], nextCursor: null, hasMore: false };
+  }
 
-        const userDatabase: IUser = {
-            firstName: user.firstName || "Patel",
-            lastName: user.lastName || "Mern Stack",
-            userId: user.id,
-            profilePhoto: user.imageUrl
-        }
-        const post = await Post.findById({ _id: postId });
-        if (!post) throw new Error('Post not found');
-
-        const comment = await Comment.create({
-            textMessage: inputText,
-            user: userDatabase,
-        });
-
-        post.comments?.push(comment._id as any);
-        await post.save();
-
-        revalidatePath("/");
-    } catch (error) {
-        throw new Error('An error occurred')
-    }
+  try {
+    return await listPosts({ limit, searchQuery });
+  } catch (error) {
+    logger.error("Failed to fetch feed page", { error });
+    return { items: [], nextCursor: null, hasMore: false };
+  }
 }
 
-export const getDatabaseMetrics = async () => {
-    const startTime = Date.now();
-    try {
-        await connectDB();
-        const queryStartTime = Date.now();
-        
-        const posts = await Post.find();
-        const comments = await Comment.find();
-        
-        const queryEndTime = Date.now();
-        const dbLatency = queryEndTime - queryStartTime;
-        
-        const postCount = Array.isArray(posts) ? posts.length : 0;
-        const commentCount = Array.isArray(comments) ? comments.length : 0;
-        
-        const uniqueUserIds = new Set<string>();
-        if (Array.isArray(posts)) {
-            posts.forEach((p: any) => {
-                if (p.user && p.user.userId) {
-                    uniqueUserIds.add(p.user.userId);
-                }
-            });
-        }
-        
-        return {
-            success: true,
-            postCount,
-            commentCount,
-            userCount: uniqueUserIds.size || 1,
-            dbLatency,
-            totalLatency: Date.now() - startTime,
-            timestamp: new Date().toISOString()
-        };
-    } catch (error: any) {
-        console.error("Failed to get database metrics:", error);
-        return {
-            success: false,
-            error: error.message || "Failed to query database",
-            postCount: 0,
-            commentCount: 0,
-            userCount: 0,
-            dbLatency: 0,
-            totalLatency: Date.now() - startTime,
-            timestamp: new Date().toISOString()
-        };
+export async function getAllPosts(searchQuery?: string): Promise<PostDTO[]> {
+  const page = await getFeedPage(searchQuery, 30);
+  return page.items;
+}
+
+export async function deletePostAction(postId: string): Promise<ActionResult> {
+  try {
+    const actor = await requireAuth();
+    enforceRateLimit(`posts:write:${actor.userId}`, RATE_LIMIT_PRESETS.writePerUser);
+
+    const validatedPostId = parseOrThrow(idParamSchema, postId);
+    const post = await getPostById(validatedPostId);
+    if (!post) {
+      return { success: false, error: "Post not found.", code: "NOT_FOUND" };
     }
+
+    assertOwnerOrAdmin(post.user.userId, actor);
+    await deletePost(validatedPostId);
+
+    await recordAuditLog({
+      actorId: actor.userId,
+      action: "post.deleted",
+      resourceType: "post",
+      resourceId: validatedPostId,
+      metadata: { via: "server_action" },
+    });
+
+    revalidatePath("/");
+    return { success: true };
+  } catch (error) {
+    return toActionError(error, "Unable to delete post right now.");
+  }
+}
+
+export async function createCommentAction(
+  postId: string,
+  formData: FormData
+): Promise<ActionResult<CommentDTO>> {
+  try {
+    const actor = await requireAuth();
+    enforceRateLimit(`comments:write:${actor.userId}`, RATE_LIMIT_PRESETS.writePerUser);
+
+    const validatedPostId = parseOrThrow(idParamSchema, postId);
+    const rawText = formData.get("inputText");
+    const validated = parseOrThrow(createCommentSchema, {
+      textMessage: typeof rawText === "string" ? rawText : "",
+    });
+
+    const comment = await createComment({
+      postId: validatedPostId,
+      user: actor,
+      textMessage: validated.textMessage,
+    });
+
+    await recordAuditLog({
+      actorId: actor.userId,
+      action: "comment.created",
+      resourceType: "comment",
+      resourceId: comment._id,
+      metadata: { postId: validatedPostId, via: "server_action" },
+    });
+
+    revalidatePath("/");
+    return { success: true, data: comment };
+  } catch (error) {
+    return toActionError(error, "Unable to submit comment right now.");
+  }
+}
+
+export async function getDatabaseMetrics(): Promise<DatabaseMetricsDTO> {
+  const startTime = Date.now();
+  if (!isDatabaseConfigured()) {
+    return {
+      success: false,
+      configured: false,
+      userCount: 0,
+      postCount: 0,
+      commentCount: 0,
+      likeCount: 0,
+      dbLatencyMs: 0,
+      totalLatencyMs: Date.now() - startTime,
+      timestamp: new Date().toISOString(),
+      error: "DATABASE_URL is not configured.",
+    };
+  }
+
+  try {
+    return await fetchDatabaseMetrics();
+  } catch (error) {
+    logger.error("Failed to fetch database metrics", { error });
+    return {
+      success: false,
+      configured: true,
+      userCount: 0,
+      postCount: 0,
+      commentCount: 0,
+      likeCount: 0,
+      dbLatencyMs: 0,
+      totalLatencyMs: Date.now() - startTime,
+      timestamp: new Date().toISOString(),
+      error: error instanceof Error ? error.message : "Failed to query database.",
+    };
+  }
 }
