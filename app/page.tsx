@@ -44,21 +44,23 @@ export default async function Home({ searchParams }: PageProps) {
   );
 
   return (
-    <div className="pt-28 md:pt-20 pb-10 min-h-screen bg-gray-50/50">
-      <div className="max-w-6xl mx-auto flex flex-col md:flex-row justify-between gap-6 px-4">
-        <div className="w-full md:w-[22%] flex-shrink-0">
-          <Sidebar
-            user={user}
-            userPostsCount={userPosts.length}
-            totalLikesReceived={totalLikesReceived}
-            totalFeedPosts={posts.length}
-          />
-        </div>
+    <div className="min-h-screen bg-slate-50/80 pb-12 pt-28 sm:pt-28 md:pt-20">
+      <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-3 sm:gap-6 sm:px-5 lg:flex-row lg:gap-7 lg:px-8">
+        <aside className="hidden w-full shrink-0 lg:block lg:w-[248px] xl:w-[270px]">
+          <div className="sticky top-20">
+            <Sidebar
+              user={user}
+              userPostsCount={userPosts.length}
+              totalLikesReceived={totalLikesReceived}
+              totalFeedPosts={posts.length}
+            />
+          </div>
+        </aside>
 
-        <div className="flex-1 min-w-0">
+        <div className="min-w-0 flex-1">
           {activeTab === "home" && (
-            <div className="flex flex-col lg:flex-row gap-6">
-              <div className="flex-1 min-w-0">
+            <div className="flex min-w-0 flex-col gap-5 xl:flex-row xl:gap-6">
+              <div className="min-w-0 flex-1">
                 <Feed
                   user={user}
                   posts={posts}
@@ -68,9 +70,9 @@ export default async function Home({ searchParams }: PageProps) {
                   databaseConfigured={databaseConfigured}
                 />
               </div>
-              <div className="w-full lg:w-[32%] flex-shrink-0">
+              <aside className="w-full shrink-0 xl:w-[280px] 2xl:w-[320px]">
                 <News />
-              </div>
+              </aside>
             </div>
           )}
 
